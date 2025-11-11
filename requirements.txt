@@ -1,0 +1,7 @@
+torch>=2.9.0+cu126
+torchvision>=0.24.0+cu126
+pillow>=11.3.0
+pyqt6>=6.10.0
+matplotlib>=3.10.7
+tqdm>=4.67.1
+scikit-learn>=1.7.2
