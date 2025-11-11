@@ -1,16 +1,17 @@
 from sys import argv, exit
-from os.path import join, abspath, dirname
-import torch
-from torch import device, load, no_grad
-from torch.nn import Sequential, Linear
-from torchvision.models import resnet50
-from torchvision.transforms import Compose, Resize, ToTensor, Normalize
-from PIL import Image
-
+import os
+import glob
+import re
+from os.path import join
 from PyQt6 import QtCore
 from PyQt6.QtGui import QImage, QPixmap, QFont
 from PyQt6.QtWidgets import QApplication, QMainWindow, QLabel, QPushButton, QVBoxLayout, QWidget, QFileDialog, QMessageBox
-
+from PIL import Image
+import torch
+from torch import device, load, no_grad
+from torch.nn import Linear
+from torchvision.models import resnet50
+from torchvision.transforms import Compose, Resize, ToTensor, Normalize
 
 # 模型推理线程
 class Worker(QtCore.QThread):
@@ -37,7 +38,6 @@ class Worker(QtCore.QThread):
             self.finished.emit(f"品种: {label}")
         except Exception as e:
             self.finished.emit(f"预测失败: {e}")
-
 
 # 主窗口
 class MainWindow(QMainWindow):
@@ -85,11 +85,30 @@ class MainWindow(QMainWindow):
 
         # 加载模型
         self.model = resnet50()
-        self.model.fc = Sequential(Linear(2048, 12))
-        try:
-            self.model.load_state_dict(load(r"model/best_model_1.00.pth", map_location=self.DEVICE))
-        except Exception as e:
-            QMessageBox.warning(self, "错误", f"模型加载失败：{e}")
+        self.model.fc = Linear(2048, 12)  # 不要用 Sequential 包
+
+        # 查找 model 文件夹下的所有模型文件
+        model_dir = "model"
+        model_files = glob.glob(os.path.join(model_dir, "best_model_*.pth"))
+
+        if not model_files:
+            QMessageBox.warning(self, "错误", "未找到任何模型文件，请先训练模型！")
+        else:
+            # 提取文件名中的精度数字部分
+            def extract_score(filename):
+                match = re.search(r"best_model_(\d+\.\d+)\.pth", filename)
+                return float(match.group(1)) if match else 0.0
+
+            best_model = max(model_files, key=extract_score)
+            best_score = extract_score(best_model)
+
+            try:
+                self.model.load_state_dict(load(best_model, map_location=self.DEVICE), strict=False)
+                QMessageBox.information(self, "模型加载",
+                                        f"已自动加载最佳模型：{os.path.basename(best_model)} (准确率 {best_score:.2f})")
+            except Exception as e:
+                QMessageBox.warning(self, "错误", f"模型加载失败：{e}")
+
         self.model.to(self.DEVICE)
         self.model.eval()
 
@@ -118,7 +137,6 @@ class MainWindow(QMainWindow):
 
     def show_result(self, text):
         self.result_label.setText(text)
-
 
 # 程序入口
 if __name__ == "__main__":
